@@ -15,9 +15,12 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      # Use the branch ref rather than the event's head SHA.
+      # The previous workflow run referenced a SHA that Git fetch could not resolve.
+      - name: Checkout main branch
         uses: actions/checkout@v4
         with:
+          ref: refs/heads/main
           fetch-depth: 1
 
       - name: Set up Java 21
@@ -39,7 +42,7 @@ jobs:
           mkdir -p source
           unzip -q -o DormAntiCheat-source.zip -d source
           echo "Extracted source files:"
-          find source -maxdepth 4 -type f | sort | head -200
+          find source -maxdepth 5 -type f | sort | head -200
 
       - name: Locate Gradle project
         id: project
