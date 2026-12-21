@@ -15,13 +15,24 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      # Use the branch ref rather than the event's head SHA.
-      # The previous workflow run referenced a SHA that Git fetch could not resolve.
-      - name: Checkout main branch
-        uses: actions/checkout@v4
-        with:
-          ref: refs/heads/main
-          fetch-depth: 1
+      # Avoid git clone: this repository uses SHA-256 object IDs while
+      # actions/checkout currently initializes a SHA-1 client repository.
+      - name: Download repository source through GitHub API
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p repo
+          curl --fail --location --silent --show-error \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/tarball/refs/heads/main" \
+            -o repository.tar.gz
+          tar -xzf repository.tar.gz --strip-components=1 -C repo
+          test -f repo/DormAntiCheat-source.zip
+          echo "Repository source downloaded successfully."
 
       - name: Set up Java 21
         uses: actions/setup-java@v4
@@ -35,10 +46,10 @@ jobs:
           gradle-version: '8.10'
 
       - name: Extract plugin source
+        working-directory: repo
         shell: bash
         run: |
           set -euo pipefail
-          test -f DormAntiCheat-source.zip
           mkdir -p source
           unzip -q -o DormAntiCheat-source.zip -d source
           echo "Extracted source files:"
@@ -46,6 +57,7 @@ jobs:
 
       - name: Locate Gradle project
         id: project
+        working-directory: repo
         shell: bash
         run: |
           set -euo pipefail
@@ -59,11 +71,12 @@ jobs:
           echo "Using Gradle project: $PROJECT_DIR"
 
       - name: Build plugin
+        working-directory: repo
         run: gradle -p "${{ steps.project.outputs.dir }}" clean build --no-daemon
 
       - name: Upload DormAC JAR
         uses: actions/upload-artifact@v4
         with:
           name: DormAC
-          path: ${{ steps.project.outputs.dir }}/build/libs/*.jar
+          path: repo/${{ steps.project.outputs.dir }}/build/libs/*.jar
           if-no-files-found: error
